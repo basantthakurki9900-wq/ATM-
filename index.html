@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0f0c29">
+<title>ATM ट्रांजैक्शन ऐप</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800;900&family=Hind:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  * { font-family: 'Hind', 'Poppins', sans-serif; -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+  html, body { -ms-overflow-style: none; scrollbar-width: none; overscroll-behavior: none; }
+  body::-webkit-scrollbar, .app-container::-webkit-scrollbar, div::-webkit-scrollbar { display: none; width: 0; height: 0; }
+  
+  body { background: #0f0c29; min-height: 100vh; overflow-x: hidden; color: #f1f5f9; padding-bottom: env(safe-area-inset-bottom); }
+  .bg-orb { position: fixed; border-radius: 50%; filter: blur(80px); opacity: .35; pointer-events: none; z-index: 0; }
+  .orb-1 { width: 400px; height: 400px; background: #ec4899; top: -100px; left: -100px; animation: float1 18s infinite ease-in-out; }
+  .orb-2 { width: 350px; height: 350px; background: #8b5cf6; bottom: -80px; right: -80px; animation: float2 22s infinite ease-in-out; }
+  .orb-3 { width: 300px; height: 300px; background: #06b6d4; top: 40%; left: 50%; animation: float3 25s infinite ease-in-out; }
+  @keyframes float1 { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(100px,60px) scale(1.1); } }
+  @keyframes float2 { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(-80px,-50px) scale(1.15); } }
+  @keyframes float3 { 0%,100% { transform: translate(-50%,-50%) scale(1); } 50% { transform: translate(-30%,-60%) scale(1.2); } }
+  
+  .app-container { max-width: 450px; margin: 0 auto; position: relative; z-index: 10; min-height: 100vh; padding: 16px; padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
+  .glass { background: rgba(255,255,255,.06); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,.1); }
+  .glass-light { background: rgba(255,255,255,.04); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,.08); }
+  
+  .page { display: none; }
+  .page.active { display: block; animation: slideUp .35s cubic-bezier(0.16, 1, 0.3, 1); }
+  @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+  
+  .rank-1 { background: linear-gradient(135deg, #fbbf24, #f59e0b); color: #1a1a1a; }
+  .rank-2 { background: linear-gradient(135deg, #e2e8f0, #94a3b8); color: #1a1a1a; }
+  .rank-3 { background: linear-gradient(135deg, #f97316, #9a3412); color: #fff7ed; }
+  
+  .btn-primary { background: linear-gradient(135deg, #ec4899, #8b5cf6); transition: transform .1s ease, opacity .2s ease; border: none; touch-action: manipulation; }
+  .btn-primary:active { transform: scale(0.97); opacity: 0.9; }
+  
+  input, select, textarea { background: rgba(0,0,0,.3); border: 1px solid rgba(255,255,255,.15); color: #fff; border-radius: 12px; touch-action: manipulation; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: #ec4899; box-shadow: 0 0 0 3px rgba(236,72,153,.2); }
+  select option { background: #1a1a2e; }
+  
+  .toast { position: fixed; top: 20px; left: 50%; transform: translate(-50%, -150px); z-index: 100; transition: transform .4s cubic-bezier(.34,1.56,.64,1); width: 90%; max-width: 400px; }
+  .toast.show { transform: translate(-50%, 0); }
+  
+  .menu-card, .back-btn, .bank-chip { transition: transform .1s ease, background-color .2s ease; touch-action: manipulation; cursor: pointer; border-radius: 12px; }
+  .menu-card:active, .back-btn:active, .bank-chip:active { transform: scale(0.97); }
+  
+  .stat-num { background: linear-gradient(135deg, #fbbf24, #f59e0b); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+  .bank-chip.selected { background: linear-gradient(135deg, rgba(236,72,153,.3), rgba(139,92,246,.3)) !important; border-color: #ec4899 !important; color: #fff !important; }
+  
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.8); backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; z-index: 60; padding: 16px; }
+  .modal.show { display: flex; animation: fadeIn .3s ease; }
+  .modal-box { width: 100%; max-width: 400px; animation: popUp .35s cubic-bezier(0.16, 1, 0.3, 1); background: rgba(30,30,50,.95); border-radius: 24px; border: 1px solid rgba(255,255,255,.1); }
+  @keyframes popUp { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1); } }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  
+  .group-header { cursor: pointer; touch-action: manipulation; }
+  .group-body { max-height: 0; overflow: hidden; transition: max-height 0.3s ease; }
+  .group-body.open { max-height: 500px; }
+  
+  .atm-logo { font-family: 'Poppins', sans-serif; font-weight: 900; letter-spacing: 2px; background: linear-gradient(135deg, #06b6d4 0%, #ec4899 50%, #8b5cf6 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+  .warning-badge { background: linear-gradient(135deg, rgba(239,68,68,.15), rgba(239,68,68,.05)); border: 1px solid rgba(239,68,68,.4); }
+  
+  #loadingScreen { position: fixed; inset: 0; background: #0f0c29; z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: opacity 0.5s ease; }
+  .loader { width: 50px; height: 50px; border: 5px solid rgba(255,255,255,0.2); border-top-color: #ec4899; border-radius: 50%; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .chat-container { height: 80vh; display: flex; flex-direction: column; }
+  .chat-box { flex: 1; overflow-y: auto; padding-right: 4px; -ms-overflow-style: none; scrollbar-width: none; }
+  .chat-box::-webkit-scrollbar { display: none; }
+  .chat-bubble-me { background: linear-gradient(135deg, #ec4899, #8b5cf6); color: white; border-radius: 20px 20px 4px 20px; padding: 10px 14px; max-width: 80%; word-wrap: break-word; margin-left: auto; }
+  .chat-bubble-other { background: rgba(255,255,255,.1); color: white; border-radius: 20px 20px 20px 4px; padding: 10px 14px; max-width: 80%; word-wrap: break-word; }
+  .chat-img { max-width: 200px; border-radius: 12px; display: block; margin-top: 4px; }
+</style>
+</head>
+<body>
+  <div id="loadingScreen">
+    <h1 class="atm-logo text-5xl mb-8">ATM</h1>
+    <div class="loader"></div>
+    <p class="text-slate-400 mt-6 text-sm">डेटा लोड हो रहा है, कृपया प्रतीक्षा करें...</p>
+  </div>
+
+  <button onclick="toggleLang()" id="langToggleBtn" class="fixed top-4 right-4 z-[100] glass-light px-3 py-1.5 rounded-xl text-xs font-bold text-cyan-300 border border-cyan-500/30">English</button>
+
+  <div class="bg-orb orb-1"></div>
+  <div class="bg-orb orb-2"></div>
+  <div class="bg-orb orb-3"></div>
+  
+  <div id="toast" class="toast glass rounded-2xl px-6 py-4 border-l-4 border-green-500 flex items-center gap-3 shadow-2xl">
+    <svg class="w-5 h-5 text-green-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+    <p id="toastMsg" class="font-semibold text-white text-sm"></p>
+  </div>
+
+  <!-- मॉडल्स (Pop-ups) -->
+  <div id="adminAccessModal" class="modal">
+    <div class="modal-box p-6">
+      <h3 class="text-xl font-bold text-white mb-4 text-center" data-hi="🔒 एडमिन एक्सेस" data-en="🔒 Admin Access">🔒 एडमिन एक्सेस</h3>
+      <p class="text-slate-300 text-sm mb-4 text-center" data-hi="एडमिन पैनल खोलने के लिए पासवर्ड दर्ज करें।" data-en="Enter password to open admin panel.">एडमिन पैनल खोलने के लिए पासवर्ड दर्ज करें।</p>
+      <input id="adminAccessPass" type="password" placeholder="पासवर्ड / Password" class="w-full px-4 py-3 text-lg mb-4 text-center">
+      <button onclick="verifyAdminAccess()" class="btn-primary w-full py-3 rounded-xl font-bold text-white text-lg" data-hi="आगे बढ़ें" data-en="Proceed">आगे बढ़ें</button>
+      <button onclick="closeAdminAccess()" class="w-full py-2 mt-2 text-slate-400 text-sm" data-hi="रद्द करें" data-en="Cancel">रद्द करें</button>
+    </div>
+  </div>
+
+  <div id="aboutModal" class="modal">
+    <div class="modal-box p-8 text-center">
+      <div class="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-500 flex items-center justify-center mb-4">
+        <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+      </div>
+      <h3 class="text-xl font-bold text-white mb-4">About</h3>
+      <p class="text-slate-300 mb-6 text-lg font-semibold" data-hi="क्या आप लोगों को होना चाहते हैं?" data-en="What do you want to be?">क्या आप लोगों को होना चाहते हैं?</p>
+      <button onclick="closeAboutModal()" class="btn-primary w-full py-3.5 rounded-xl font-bold text-white text-lg">OK</button>
+    </div>
+  </div>
+
+  <div id="editModal" class="modal">
+    <div class="modal-box p-6">
+      <div class="flex justify-between items-center mb-6">
+        <h3 id="modalTitle" class="text-xl font-bold text-white" data-hi="ट्रांजैक्शन एडिट करें" data-en="Edit Transaction">ट्रांजैक्शन एडिट करें</h3>
+        <button onclick="closeEditModal()" class="text-slate-400 p-2">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="space-y-4">
+        <div class="p-3 rounded-xl bg-pink-500/10 border border-pink-500/20 text-center">
+          <p class="text-sm text-slate-300" data-hi="बैंक:" data-en="Bank:">बैंक:</p>
+          <p id="editBankName" class="text-lg font-bold text-pink-400">SBI Bank</p>
+        </div>
+        <div>
+          <label class="block text-sm text-slate-300 mb-2" data-hi="ट्रांजैक्शन (₹)" data-en="Transaction (₹)">ट्रांजैक्शन (₹)</label>
+          <input id="editAmount" type="number" placeholder="5000" class="w-full px-4 py-3 text-lg">
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div><label class="block text-xs text-slate-400 mb-1" data-hi="तारीख" data-en="Date">तारीख</label><select id="editDate" class="w-full px-2 py-3 text-sm"></select></div>
+          <div><label class="block text-xs text-slate-400 mb-1" data-hi="महीना" data-en="Month">महीना</label><select id="editMonth" class="w-full px-2 py-2 text-sm"></select></div>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <div><label class="block text-xs text-slate-400 mb-1" data-hi="साल" data-en="Year">साल</label><select id="editYear" class="w-full px-2 py-3 text-sm"></select></div>
+          <div><label class="block text-xs text-slate-400 mb-1" data-hi="शुरू समय" data-en="Start Time">शुरू समय</label><input id="editStartTime" type="time" class="w-full px-2 py-3 text-sm"></div>
+          <div><label class="block text-xs text-slate-400 mb-1" data-hi="खत्म समय" data-en="End Time">खत्म समय</label><input id="editEndTime" type="time" class="w-full px-2 py-3 text-sm"></div>
+        </div>
+        <button onclick="saveEditedTxn()" class="btn-primary w-full py-3.5 rounded-xl font-bold text-white text-lg mt-2" data-hi="अपडेट करें" data-en="Update">अपडेट करें</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="confirmTxnModal" class="modal">
+    <div class="modal-box p-6 text-center">
+      <div class="w-16 h-16 mx-auto rounded-full bg-red-500/20 flex items-center justify-center mb-4">
+        <svg class="w-8 h-8 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+      </div>
+      <h3 class="text-xl font-bold text-white mb-3" data-hi="⚠️ महत्वपूर्ण सूचना" data-en="⚠️ Important Notice">⚠️ महत्वपूर्ण सूचना</h3>
+      <p id="confirmTxnText" class="text-slate-300 mb-6 text-sm font-semibold"></p>
+      <div class="flex gap-2">
+        <button onclick="closeConfirmTxnModal()" class="w-full py-3 rounded-xl font-bold text-slate-300 border border-white/10" data-hi="रद्द करें" data-en="Cancel">रद्द करें</button>
+        <button onclick="confirmSubmitBulkTxns()" class="btn-primary w-full py-3 rounded-xl font-bold text-white" data-hi="हाँ, सबमिट करें" data-en="Yes, Submit">हाँ, सबमिट करें</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="deleteUserModal" class="modal">
+    <div class="modal-box p-6 text-center">
+      <div class="w-16 h-16 mx-auto rounded-full bg-red-500/20 flex items-center justify-center mb-4">
+        <svg class="w-8 h-8 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M1 7h22M9 7V4a2 2 0 012-2h2a2 2 0 012 2v3"/></svg>
+      </div>
+      <h3 class="text-xl font-bold text-white mb-2" data-hi="अकाउंट सस्पेंड करना चाहते हैं?" data-en="Suspend Account?">अकाउंट सस्पेंड करना चाहते हैं?</h3>
+      <p class="text-slate-400 mb-6 text-sm" data-hi="क्या आप वाकई" data-en="Are you sure you want to delete">क्या आप वाकई <span id="deleteUserName" class="font-bold text-white"></span> <span data-hi="का अकाउंट हटाना चाहते हैं? इसके ट्रांजैक्शन सेव रहेंगे और बाद में रीस्टोर किया जा सकता है।" data-en="'s account? Transactions will be saved and can be restored later.">का अकाउंट हटाना चाहते हैं? इसके ट्रांजैक्शन सेव रहेंगे और बाद में रीस्टोर किया जा सकता है।</span></p>
+      <div class="flex gap-2">
+        <button onclick="closeDeleteUserModal()" class="w-full py-3 rounded-xl font-bold text-slate-300 border border-white/10" data-hi="रद्द करें" data-en="Cancel">रद्द करें</button>
+        <button onclick="confirmDeleteUser()" class="bg-red-500 w-full py-3 rounded-xl font-bold text-white" data-hi="हाँ, हटाएं" data-en="Yes, Delete">हाँ, हटाएं</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="app-container">
+    <!-- पेजेस की शुरुआत -->
+    <div id="loginPage" class="page active">
+      <div class="flex flex-col items-center justify-center min-h-screen py-8">
+        <h1 class="atm-logo text-6xl mb-2">ATM</h1>
+        <p class="text-slate-400 mb-8 text-sm" data-hi="ट्रांजैक्शन लीडरबोर्ड ऐप" data-en="Transaction Leaderboard App">ट्रांजैक्शन लीडरबोर्ड ऐप</p>
+        <div class="glass rounded-3xl p-8 w-full shadow-2xl">
+          <div class="space-y-4">
+            <div id="nameInputBox" class="hidden">
+              <label class="block text-sm text-slate-300 mb-2" data-hi="आपका नाम" data-en="Your Name">आपका नाम</label>
+              <input id="loginName" type="text" placeholder="अपना नाम दर्ज करें" class="w-full px-4 py-3.5 text-lg">
+            </div>
+            <div>
+              <label class="block text-sm text-slate-300 mb-2" data-hi="मोबाइल नंबर" data-en="Mobile Number">मोबाइल नंबर</label>
+              <input id="loginMobile" type="tel" maxlength="10" placeholder="9876543210" class="w-full px-4 py-3.5 text-lg">
+            </div>
+            <div>
+              <label class="block text-sm text-slate-300 mb-2" data-hi="पासवर्ड" data-en="Password">पासवर्ड</label>
+              <input id="loginPassword" type="password" placeholder="••••" class="w-full px-4 py-3.5 text-lg">
+            </div>
+            <button onclick="doLogin()" id="loginBtn" class="btn-primary w-full py-3.5 rounded-xl font-bold text-white text-lg" data-hi="लॉगिन करें" data-en="Login">लॉगिन करें</button>
+            <button onclick="toggleSignup()" id="signupBtn" class="w-full py-3 rounded-xl font-semibold text-cyan-400 border border-cyan-500/30 hover:bg-cyan-500/10 transition" data-hi="नया अकाउंट बनाएं" data-en="Create New Account">नया अकाउंट बनाएं</button>
+            <button onclick="openAdminAccess()" class="w-full py-3 mt-2 rounded-xl font-semibold text-red-400 border border-red-500/30 hover:bg-red-500/10 flex items-center justify-center gap-2" data-hi="एडमिन पैनल" data-en="Admin Panel">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+              <span data-hi="एडमिन पैनल" data-en="Admin Panel">एडमिन पैनल</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="adminLoginPage" class="page">
+      <div class="flex flex-col items-center justify-center min-h-screen py-8">
+        <h1 class="atm-logo text-5xl mb-4">Admin Panel</h1>
+        <div class="glass rounded-3xl p-8 w-full">
+          <button onclick="showPage('loginPage')" class="back-btn flex items-center gap-2 text-slate-400 mb-6 p-2">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg><span data-hi="वापस" data-en="Back">वापस</span>
+          </button>
+          <div class="space-y-4">
+            <div><label class="block text-sm text-slate-300 mb-2" data-hi="एडमिन मोबाइल" data-en="Admin Mobile">एडमिन मोबाइल</label><input id="adminMobile" type="tel" placeholder="0000000000" class="w-full px-4 py-3.5 text-lg"></div>
+            <div><label class="block text-sm text-slate-300 mb-2" data-hi="पासवर्ड" data-en="Password">पासवर्ड</label><input id="adminPassword" type="password" placeholder="••••" class="w-full px-4 py-3.5 text-lg"></div>
+            <button onclick="doAdminLogin()" class="btn-primary w-full py-3.5 rounded-xl font-bold text-white text-lg" data-hi="एडमिन लॉगिन" data-en="Admin Login">एडमिन लॉगिन</button>
+            <p class="text-xs text-slate-400 text-center" data-hi="डेमो: मोबाइल: 0000000000 | पासवर्ड: admin" data-en="Demo: Mobile: 0000000000 | Pass: admin">डेमो: मोबाइल: 0000000000 | पासवर्ड: admin</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="adminDashboardPage" class="page">
+      <div class="glass rounded-3xl p-6 shadow-2xl mt-4">
+        <div class="flex justify-between items-center mb-6">
+          <h2 class="text-2xl font-bold text-white" data-hi="📊 एडमिन डैशबोर्ड" data-en="📊 Admin Dashboard">📊 एडमिन डैशबोर्ड</h2>
+          <button onclick="logout()" class="text-red-400 p-2 bg-red-500/10 rounded-xl"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg></button>
+        </div>
+        <div class="glass-light rounded-2xl p-4 mb-4 border border-red-500/20">
+          <h3 class="text-sm font-semibold text-red-400 mb-3" data-hi="⚠️ यूजर नोटिस अपडेट करें" data-en="⚠️ Update User Notice">⚠️ यूजर नोटिस अपडेट करें</h3>
+          <textarea id="adminNoticeInput" class="w-full px-3 py-2 text-sm mb-3" rows="3" placeholder="यहाँ नया नोटिस लिखें..."></textarea>
+          <button onclick="saveAdminNotice()" class="btn-primary w-full py-2 rounded-xl font-bold text-white text-sm" data-hi="नोटिस सेव करें" data-en="Save Notice">नोटिस सेव करें</button>
+        </div>
+        <div class="space-y-3 mb-6">
+          <div onclick="viewAllTxnsAdmin()" class="menu-card glass-light p-4 border border-purple-500/20 flex items-center gap-4">
+            <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center"><svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg></div>
+            <div class="flex-1"><h3 class="text-lg font-bold text-white" data-hi="सभी यूजर्स के ट्रांजैक्शन देखें" data-en="View All Transactions">सभी यूजर्स के ट्रांजैक्शन देखें</h3><p class="text-xs text-slate-400" data-hi="किसी भी यूजर की हिस्ट्री खोलें" data-en="Open any user's history">किसी भी यूजर की हिस्ट्री खोलें</p></div>
+          </div>
+          <div onclick="showPage('adminBanksPage'); renderAdminBanks();" class="menu-card glass-light p-4 border border-amber-500/20 flex items-center gap-4">
+            <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center"><svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg></div>
+            <div class="flex-1"><h3 class="text-lg font-bold text-white" data-hi="बैंक मैनेज करें" data-en="Manage Banks">बैंक मैनेज करें</h3><p class="text-xs text-slate-400" data-hi="बैंकों के नाम चेंज करें या जोड़ें" data-en="Change or add bank names">बैंकों के नाम चेंज करें या जोड़ें</p></div>
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-3 mb-6">
+          <div class="glass-light rounded-xl p-4 text-center"><p class="text-2xl font-bold stat-num" id="adminTotalUsers">0</p><p class="text-xs text-slate-400" data-hi="कुल यूजर्स" data-en="Total Users">कुल यूजर्स</p></div>
+          <div class="glass-light rounded-xl p-4 text-center"><p class="text-2xl font-bold stat-num" id="adminTotalTxns">₹0</p><p class="text-xs text-slate-400" data-hi="आज के ट्रांजैक्शन" data-en="Today's Txns">आज के ट्रांजैक्शन</p></div>
+          <div class="glass-light rounded-xl p-4 text-center"><p class="text-2xl font-bold stat-num" id="adminMonthTxns">₹0</p><p class="text-xs text-slate-400" data-hi="इस महीने के ट्रांजैक्शन" data-en="Month's Txns">इस महीने के ट्रांजैक्शन</p></div>
+        </div>
+        <h3 class="text-lg font-bold text-white mb-3" data-hi="👥 सभी यूजर्स" data-en="👥 All Users">👥 सभी यूजर्स</h3>
+        <div id="adminUserList" class="space-y-2 max-h-[40vh] overflow-y-auto pr-2 mb-6"></div>
+        <div class="mt-4 border-t border-white/10 pt-4">
+          <h3 class="text-lg font-bold text-red-400 mb-3" data-hi="🚫 हटाए गए यूजर्स" data-en="🚫 Suspended Users">🚫 हटाए गए यूजर्स</h3>
+          <div id="adminSuspendedUserList" class="space-y-2 max-h-[25vh] overflow-y-auto pr-2"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="adminBanksPage" class="page">
+      <div class="glass rounded-3xl p-6 shadow-2xl mt-4">
+        <button onclick="showPage('adminDashboardPage'); renderAdminDashboard();" class="back-btn flex items-center gap-2 text-slate-400 mb-4 p-2"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg><span data-hi="वापस" data-en="Back">वापस</span></button>
+        <div class="text-center mb-6"><h2 class="text-xl font-bold text-white" data-hi="🏦 बैंक मैनेज करें" data-en="🏦 Manage Banks">🏦 बैंक मैनेज करें</h2></div>
+        <div class="glass-light rounded-2xl p-4 mb-4 flex gap-2">
+          <input id="newBankInput" type="text" placeholder="नया बैंक नाम दर्ज करें" class="flex-1 px-3 py-2 text-sm">
+          <button onclick="adminAddBank()" class="btn-primary px-4 py-2 rounded-xl font-bold text-white text-sm" data-hi="जोड़ें" data-en="Add">जोड़ें</button>
+        </div>
+        <div id="adminBankListContainer" class="space-y-2"></div>
+      </div>
+    </div>
+
+    <div id="adminEditUserPage" class="page">
+      <div class="glass rounded-3xl p-6 shadow-2xl mt-4">
+        <button onclick="showPage('adminDashboardPage'); renderAdminDashboard();" class="back-btn flex items-center gap-2 text-slate-400 mb-4 p-2"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg><span data-hi="वापस" data-en="Back">वापस</span></button>
+        <div class="text-center mb-6"><h2 class="text-xl font-bold text-white" data-hi="एडमिन: यूजर एडिट करें" data-en="Admin: Edit User">एडमिन: यूजर एडिट करें</h2></div>
+        <div class="glass-light rounded-2xl p-4 mb-4 space-y-3">
+          <div><label class="block text-xs text-slate-400 mb-1" data-hi="यूजर का नाम" data-en="User Name">यूजर का नाम</label><input id="adminEditName" type="text" class="w-full px-3 py-2 text-sm"></div>
+          <div><label class="block text-xs text-slate-400 mb-1" data-hi="पासवर्ड" data-en="Password">पासवर्ड</label><input id="adminEditPass" type="text" class="w-full px-3 py-2 text-sm"></div>
+          <button onclick="adminUpdateUserDetails()" class="btn-primary w-full py-2 rounded-xl font-bold text-white text-sm" data-hi="यूजर डिटेल्स अपडेट करें" data-en="Update User Details">यूजर डिटेल्स अपडेट करें</button>
+        </div>
+        <div class="glass-light rounded-2xl p-4 mb-4 border border-green-500/20">
+          <h3 class="text-sm font-semibold text-green-400 mb-3" data-hi="📅 महीना चुनें" data-en="📅 Select Month">📅 महीना चुनें</h3>
+          <select id="adminMonthFilter" onchange="renderAdminTxnList()" class="w-full px-3 py-2 rounded-xl text-sm mb-3 border border-green-500/30 bg-green-500/10 text-white"><option value="all" data-hi="सभी महीने देखें" data-en="View All Months">सभी महीने देखें</option></select>
+          <div class="flex justify-between items-center bg-black/20 p-3 rounded-xl">
+            <div><p class="text-xs text-slate-400" id="adminMonthSummaryLabel" data-hi="सभी महीनों की राशि" data-en="All Months Amount">सभी महीनों की राशि</p><p class="text-xl font-bold stat-num" id="adminMonthSummaryAmount">₹0</p></div>
+            <div class="text-right"><p class="text-xs text-slate-400" data-hi="कुल ट्रांजैक्शन" data-en="Total Txns">कुल ट्रांजैक्शन</p><p class="text-xl font-bold text-white" id="adminMonthSummaryCount">0</p></div>
+          </div>
+        </div>
+        <div class="glass-light rounded-2xl p-4 mb-4">
+          <h3 class="text-sm font-semibold text-pink-400 mb-3" data-hi="नया ट्रांजैक्शन जोड़ें" data-en="Add New Transaction">नया ट्रांजैक्शन जोड़ें</h3>
+          <div id="adminBankList" class="grid grid-cols-2 gap-2 mb-3"></div>
+          <div id="adminBulkInput" class="hidden space-y-3">
+            <div id="adminDynamicAmount" class="space-y-2 max-h-[150px] overflow-y-auto pr-2"></div>
+            <div class="grid grid-cols-2 gap-2"><select id="adminBulkDate" class="w-full px-2 py-2 text-sm"></select><select id="adminBulkMonth" class="w-full px-2 py-2 text-sm"></select></div>
+            <div class="grid grid-cols-3 gap-2"><select id="adminBulkYear" class="w-full px-2 py-2 text-sm"></select><input type="time" id="adminBulkStartTime" class="w-full px-2 py-2 text-sm"><input type="time" id="adminBulkEndTime" class="w-full px-2 py-2 text-sm"></div>
+            <button onclick="adminAddTxn()" class="btn-primary w-full py-2 rounded-xl font-bold text-white text-sm" data-hi="जोड़ें" data-en="Add">जोड़ें</button>
+          </div>
+        </div>
+        <div><h3 class="text-sm font-semibold text-slate-300 mb-3" data-hi="यूजर के ट्रांजैक्शन" data-en="User Transactions">यूजर के ट्रांजैक्शन</h3><div id="adminTxnList" class="space-y-3 max-h-[40vh] overflow-y-auto pr-2"></div></div>
+      </div>
+    </div>
+
+    <div id="menuPage" class="page">
+      <div class="pt-2 pb-4">
+        <div class="flex justify-between items-center mb-4">
+          <h1 class="atm-logo text-5xl">ATM</h1>
+          <button onclick="openAboutModal()" class="glass-light p-3 rounded-xl text-cyan-300 border border-cyan-500/30 flex items-center gap-2 font-semibold text-sm"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>About</button>
+        </div>
+        <div class="warning-badge rounded-2xl p-4 flex items-start gap-3">
+          <svg class="w-6 h-6 text-red-400 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+          <div><p class="text-red-300 font-bold text-sm mb-1" data-hi="महत्वपूर्ण सूचना" data-en="Important Notice">महत्वपूर्ण सूचना</p><p id="userWarningText" class="text-slate-300 text-xs">जिसके भी जितने ट्रांजैक्शन हो वह सब सही-सही लिखें। अगर एक भी ट्रांजैक्शन गलत डालते हो तो उसे ट्रांजैक्शन को हटा दिया जाएगा।</p></div>
+        </div>
+      </div>
+      <div class="glass rounded-3xl p-6 shadow-2xl">
+        <div class="flex items-center justify-between mb-6">
+          <div><p class="text-slate-400 text-xs" data-hi="स्वागत है," data-en="Welcome,">स्वागत है,</p><h2 id="menuUserName" class="text-2xl font-bold text-white">यूजर</h2></div>
+          <button onclick="logout()" class="text-red-400 p-2 bg-red-500/10 rounded-xl"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg></button>
+        </div>
+        <div class="space-y-3">
+          <div onclick="showPage('leaderboardPage'); renderLeaderboard();" class="menu-card glass-light p-4 border border-amber-500/20 flex items-center gap-4">
+            <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center"><svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"/></svg></div>
+            <div class="flex-1"><h3 class="text-lg font-bold text-white" data-hi="सबसे ज्यादा रन" data-en="Top Runs">सबसे ज्यादा रन</h3><p class="text-xs text-slate-400" data-hi="टॉप ट्रांजैक्शन लीडरबोर्ड" data-en="Top Transaction Leaderboard">टॉप ट्रांजैक्शन लीडरबोर्ड</p></div>
+          </div>
+          <div onclick="showPage('transactionPage'); renderUsersList();" class="menu-card glass-light p-4 border border-purple-500/20 flex items-center gap-4">
+            <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center"><svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg></div>
+            <div class="flex-1"><h3 class="text-lg font-bold text-white" data-hi="ट्रांजैक्शन" data-en="Transactions">ट्रांजैक्शन</h3><p class="text-xs text-slate-400" data-hi="सभी यूजर्स के ट्रांजैक्शन देखें" data-en="View all users' transactions">सभी यूजर्स के ट्रांजैक्शन देखें</p></div>
+          </div>
+          <div onclick="showPage('chatPage'); renderChat();" class="menu-card glass-light p-4 border border-cyan-500/20 flex items-center gap-4">
+            <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-500 flex items-center justify-center"><svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg></div>
+            <div class="flex-1"><h3 class="text-lg font-bold text-white" data-hi="लाइव चैट" data-en="Live Chat">लाइव चैट</h3><p class="text-xs text-slate-400" data-hi="सभी यूजर्स से बात करें" data-en="Chat with all users">सभी यूजर्स से बात करें</p></div>
+          </div>
+          <div onclick="showPage('profilePage'); renderProfile();" class="menu-card glass-light p-4 border border-cyan-500/20 flex items-center gap-4">
+            <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-500 flex items-center justify-center"><svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg></div>
+            <div class="flex-1"><h3 class="text-lg font-bold text-white" data-hi="मेरी प्रोफाइल" data-en="My Profile">मेरी प्रोफाइल</h3><p class="text-xs text-slate-400" data-hi="बैंक ट्रांजैक्शन जोड़ें और देखें" data-en="Add/View Bank Transactions">बैंक ट्रांजैक्शन जोड़ें और देखें</p></div>
+          </div>
+          <div onclick="showPage('monthViewPage'); renderMonthView();" class="menu-card glass-light p-4 border border-green-500/20 flex items-center gap-4">
+            <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-green-500 to-emerald-500 flex items-center justify-center"><svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg></div>
+            <div class="flex-1"><h3 class="text-lg font-bold text-white" data-hi="महीना चुनें" data-en="Select Month">महीना चुनें</h3><p class="text-xs text-slate-400" data-hi="अलग-अलग महीनों के ट्रांजैक्शन देखें" data-en="View transactions by month">अलग-अलग महीनों के ट्रांजैक्शन देखें</p></div>
+          </div>
+        </div>
+        <div class="mt-6 grid grid-cols-2 gap-3">
+          <div class="glass-light rounded-xl p-4 text-center"><p class="text-2xl font-bold stat-num" id="myTotalAmt">₹0</p><p class="text-xs text-slate-400 mt-1" data-hi="मेरा कुल ट्रांजैक्शन" data-en="My Total Txns">मेरा कुल ट्रांजैक्शन</p></div>
+          <div class="glass-light rounded-xl p-4 text-center"><p class="text-2xl font-bold stat-num" id="myRank">#-</p><p class="text-xs text-slate-400 mt-1" data-hi="मेरी रैंक" data-en="My Rank">मेरी रैंक</p></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="chatPage" class="page">
+      <div class="glass rounded-3xl p-6 shadow-2xl mt-4 chat-container">
+        <button onclick="showPage('menuPage');" class="back-btn flex items-center gap-2 text-slate-400 mb-4 p-2"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg><span data-hi="वापस" data-en="Back">वापस</span></button>
+        <div class="text-center mb-4"><h2 class="text-2xl font-bold text-white" data-hi="💬 लाइव चैट" data-en="💬 Live Chat">💬 लाइव चैट</h2></div>
+        <div id="chatBox" class="chat-box space-y-4 mb-2"></div>
+        <div id="emojiPicker" class="hidden glass-light p-2 rounded-xl mb-2 flex flex-wrap gap-1 max-h-32 overflow-y-auto"></div>
+        <div class="flex gap-2 items-center">
+          <button onclick="toggleEmojiPicker()" class="bg-slate-700/50 p-3 rounded-xl font-bold text-white"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg></button>
+          <input id="chatInput" type="text" placeholder="मैसेज लिखें..." class="flex-1 px-4 py-3 text-sm">
+          <button onclick="sendChatMessage()" class="btn-primary p-3 rounded-xl font-bold text-white"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg></button>
+        </div>
+      </div>
+    </div>
+    
+    <div id="leaderboardPage" class="page">
+      <div class="glass rounded-3xl p-6 shadow-2xl mt-4">
+        <button onclick="showPage('menuPage'); updateMenuStats();" class="back-btn flex items-center gap-2 text-slate-400 mb-4 p-2"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg><span data-hi="वापस" data-en="Back">वापस</span></button>
+        <div class="text-center mb-6"><h2 class="text-2xl font-bold text-white" data-hi="🏆 सबसे ज्यादा रन" data-en="🏆 Top Runs">🏆 सबसे ज्यादा रन</h2></div>
+        <div id="leaderboardList" class="space-y-3 max-h-[70vh] overflow-y-auto pr-2"></div>
+      </div>
+    </div>
+    
+    <div id="transactionPage" class="page">
+      <div class="glass rounded-3xl p-6 shadow-2xl mt-4">
+        <button onclick="backFromTxnList()" class="back-btn flex items-center gap-2 text-slate-400 mb-4 p-2"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg><span data-hi="वापस" data-en="Back">वापस</span></button>
+        <div class="text-center mb-4"><h2 class="text-2xl font-bold text-white" data-hi="📊 सभी यूजर्स" data-en="📊 All Users">📊 सभी यूजर्स</h2></div>
+        <div id="adminTxnMonthFilterDiv" class="hidden mb-4"><select id="adminTxnMonthFilter" onchange="renderAdminTxnByMonth()" class="w-full px-4 py-3 rounded-xl text-lg font-semibold border-2 border-pink-500/30 bg-pink-500/10 text-white"><option value="all" data-hi="सभी यूजर्स की लिस्ट देखें" data-en="View All Users List">सभी यूजर्स की लिस्ट देखें</option></select></div>
+        <div id="usersList" class="space-y-3 max-h-[65vh] overflow-y-auto pr-2"></div>
+      </div>
+    </div>
+    
+    <div id="userTxnPage" class="page">
+      <div class="glass rounded-3xl p-6 shadow-2xl mt-4">
+        <button onclick="backFromUserTxn()" class="back-btn flex items-center gap-2 text-slate-400 mb-4 p-2"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg><span data-hi="वापस" data-en="Back">वापस</span></button>
+        <div class="flex items-center gap-4 mb-6">
+          <div id="userTxnAvatar" class="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-500 to-red-500 flex items-center justify-center text-2xl font-bold text-white overflow-hidden">U</div>
+          <div><h2 id="userTxnName" class="text-xl font-bold text-white">यूजर</h2><p id="userTxnMobile" class="text-sm text-slate-400">-</p></div>
+        </div>
+        <div class="grid grid-cols-2 gap-3 mb-6">
+          <div class="glass-light rounded-xl p-4 text-center"><p class="text-2xl font-bold stat-num" id="userTxnTotal">₹0</p><p class="text-xs text-slate-400 mt-1" data-hi="कुल ट्रांजैक्शन" data-en="Total Amount">कुल ट्रांजैक्शन</p></div>
+          <div class="glass-light rounded-xl p-4 text-center"><p class="text-2xl font-bold stat-num" id="userTxnCount">0</p><p class="text-xs text-slate-400 mt-1" data-hi="बैंक ट्रांजैक्शन" data-en="Bank Txns">बैंक ट्रांजैक्शन</p></div>
+        </div>
+        <div id="userTxnList" class="space-y-3 max-h-[55vh] overflow-y-auto pr-2"></div>
+      </div>
+    </div>
+    
+    <div id="monthViewPage" class="page">
+      <div class="glass rounded-3xl p-6 shadow-2xl mt-4">
+        <button onclick="showPage('menuPage'); updateMenuStats();" class="back-btn flex items-center gap-2 text-slate-400 mb-4 p-2"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg><span data-hi="वापस" data-en="Back">वापस</span></button>
+        <div class="text-center mb-6"><h2 class="text-2xl font-bold text-white" data-hi="📅 महीना चुनें" data-en="📅 Select Month">📅 महीना चुनें</h2></div>
+        <select id="monthFilterGlobal" onchange="renderMonthView()" class="w-full px-4 py-3.5 rounded-xl text-lg font-semibold mb-4 border-2 border-pink-500/30 bg-pink-500/10 text-white"><option value="all" data-hi="सभी महीने देखें" data-en="View All Months">सभी महीने देखें</option></select>
+        <div id="monthSummaryBox" class="glass-light rounded-2xl p-5 mb-5 border border-green-500/20">
+          <div class="flex items-center justify-between">
+            <div><p class="text-xs text-slate-400" id="monthSummaryLabel" data-hi="सभी महीनों की कुल राशि" data-en="All Months Amount">सभी महीनों की कुल राशि</p><p class="text-3xl font-bold stat-num" id="monthSummaryAmount">₹0</p></div>
+            <div class="text-right"><p class="text-xs text-slate-400" data-hi="कुल ट्रांजैक्शन" data-en="Total Txns">कुल ट्रांजैक्शन</p><p class="text-2xl font-bold text-white" id="monthSummaryCount">0</p></div>
+          </div>
+        </div>
+        <div id="monthTxnList" class="space-y-3 max-h-[50vh] overflow-y-auto pr-2"></div>
+      </div>
+    </div>
+    
+    <div id="profilePage" class="page">
+      <div class="glass rounded-3xl p-6 shadow-2xl mt-4">
+        <button onclick="showPage('menuPage'); updateMenuStats();" class="back-btn flex items-center gap-2 text-slate-400 mb-4 p-2"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg><span data-hi="वापस" data-en="Back">वापस</span></button>
+        <div class="flex flex-col items-center mb-6">
+          <div class="relative">
+            <div id="profileAvatar" class="w-24 h-24 rounded-full overflow-hidden bg-gradient-to-br from-cyan-500 to-blue-500 flex items-center justify-center text-4xl font-bold text-white cursor-pointer border-4 border-white/10" onclick="document.getElementById('profilePicInput').click()"><span id="profileAvatarText">U</span><img id="profileAvatarImg" class="hidden w-full h-full object-cover" src=""></div>
+            <div class="absolute bottom-1 right-1 bg-pink-500 p-2 rounded-full cursor-pointer border-2 border-[#0f0c29]" onclick="document.getElementById('profilePicInput').click()"><svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812-1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg></div>
+            <input type="file" id="profilePicInput" accept="image/*" class="hidden" onchange="uploadProfilePic(event)">
+          </div>
+          <h2 id="profileName" class="text-2xl font-bold text-white mt-3">यूजर</h2>
+          <p id="profileMobile" class="text-sm text-slate-400">-</p>
+        </div>
+        <div class="glass-light rounded-2xl p-5 mb-4 border border-cyan-500/20">
+          <div class="flex items-center justify-between">
+            <div><p class="text-xs text-slate-400" data-hi="कुल ट्रांजैक्शन" data-en="Total Transaction">कुल ट्रांजैक्शन</p><p class="text-4xl font-bold stat-num" id="profileTotal">₹0</p></div>
+            <div class="text-right"><p class="text-xs text-slate-400" data-hi="कुल ट्रांजैक्शन" data-en="Total Txns">कुल ट्रांजैक्शन</p><p class="text-2xl font-bold text-white" id="profileCount">0</p></div>
+          </div>
+        </div>
+        <div class="glass-light rounded-2xl p-4 mb-4"><h3 class="text-sm font-semibold text-pink-400 mb-3" data-hi="बैंक चुनें" data-en="Select Bank">बैंक चुनें</h3><div id="bankList" class="grid grid-cols-2 gap-2"></div></div>
+        <div id="bulkInputSection" class="hidden glass-light rounded-2xl p-4 mb-4 border border-pink-500/30">
+          <h3 class="text-sm font-semibold text-pink-400 mb-3" data-hi="ट्रांजैक्शन और तारीख भरें" data-en="Enter Transaction & Date">ट्रांजैक्शन और तारीख भरें</h3>
+          <div id="dynamicAmountList" class="space-y-3 max-h-[150px] overflow-y-auto pr-2 mb-3"></div>
+          <div class="grid grid-cols-2 gap-2 mb-2"><select id="bulkDate" class="w-full px-2 py-2 text-sm"></select><select id="bulkMonth" class="w-full px-2 py-2 text-sm"></select></div>
+          <div class="grid grid-cols-3 gap-2 mb-3"><select id="bulkYear" class="w-full px-2 py-2 text-sm"></select><input type="time" id="bulkStartTime" class="w-full px-2 py-2 text-sm" placeholder="शुरू"><input type="time" id="bulkEndTime" class="w-full px-2 py-2 text-sm" placeholder="खत्म"></div>
+          <button onclick="submitBulkTransactions()" class="btn-primary w-full py-3 rounded-xl font-bold text-white" data-hi="सबमिट करें" data-en="Submit">सबमिट करें</button>
+        </div>
+        <div><h3 class="text-sm font-semibold text-slate-300 mb-3" data-hi="मेरे ट्रांजैक्शन" data-en="My Transactions">मेरे ट्रांजैक्शन</h3><div id="myTxnList" class="space-y-3 max-h-[40vh] overflow-y-auto pr-2"></div></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const firebaseConfig = {
+    apiKey: "AIzaSyBGUA8wSNwH2tLmpqTeva2HYCLA12CKztU",
+    authDomain: "atmo-55e59.firebaseapp.com",
+    databaseURL: "https://atmo-55e59-default-rtdb.firebaseio.com",
+    projectId: "atmo-55e59",
+    storageBucket: "atmo-55e59.firebasestorage.app",
+    messagingSenderId: "11977775542",
+    appId: "1:11977775542:web:3f4c7ad8c0e71fa7348917",
+    measurementId: "G-L4ZD7WECWB"
+  };
+  let db = null;
+  try {
+    firebase.initializeApp(firebaseConfig);
+    db = firebase.database();
+  } catch (e) { console.error("Firebase Error:", e); }
+
+  let BANKS = ['SBI Bank', 'HDFC Bank', 'ICICI Bank', 'Axis Bank', 'PNB Bank', 'Kotak Bank', 'Bank of Baroda', 'Canara Bank', 'Union Bank', 'IDBI Bank', 'Yes Bank', 'IndusInd Bank', 'Federal Bank', 'Bandhan Bank', 'RBL Bank'];
+  const MONTHS = ['जनवरी','फरवरी','मार्च','अप्रैल','मई','जून','जुलाई','अगस्त','सितम्बर','अक्टूबर','नवम्बर','दिसम्बर'];
+  const MONTH_MAP = {'जनवरी':1, 'फरवरी':2, 'मार्च':3, 'अप्रैल':4, 'मई':5, 'जून':6, 'जुलाई':7, 'अगस्त':8, 'सितम्बर':9, 'अक्टूबर':10, 'नवम्बर':11, 'दिसम्बर':12};
+  const YEARS = ['2022','2023','2024','2025','2026'];
+  const EMOJIS = ["😀", "😁", "😂", "🤣", "😊", "😍", "😘", "😎", "🤩", "🥳", "😇", "🤔", "🤨", "😐", "😴", "😭", "😡", "👍", "👎", "👏", "🙏", "💪", "🔥", "✨", "🎉", "❤️", "💔", "💰", "💵", "💳", "🏦"];
+  
+  let users = [], suspendedUsers = [], chatMessages = [];
+  let currentUser = null, selectedBanks = [], adminSelectedBanks = [];
+  let editingTxnId = null, adminEditingTxnId = null, adminEditingUserMobile = null;
+  let isEditingAdminUser = false, isAdminMode = false, isHindi = true;
+  let currentNotice = "जिसके भी जितने ट्रांजैक्शन हो वह सब सही-सही लिखें। अगर एक भी ट्रांजैक्शन गलत डालते हो तो उसे ट्रांजैक्शन को हटा दिया जाएगा।";
+  let userToDelete = null, pendingTxnData = null;
+
+  function toggleLang() {
+    isHindi = !isHindi;
+    document.querySelectorAll('[data-hi]').forEach(el => {
+      const txt = isHindi ? el.getAttribute('data-hi') : el.getAttribute('data-en');
+      if (txt) {
+        if (el.tagName === 'INPUT' && el.hasAttribute('placeholder')) el.setAttribute('placeholder', txt);
+        else if (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA') el.innerText = txt;
+      }
+    });
+    document.getElementById('langToggleBtn').innerText = isHindi ? 'English' : 'हिंदी';
+    if (document.getElementById('adminDashboardPage').classList.contains('active')) renderAdminDashboard();
+    if (document.getElementById('menuPage').classList.contains('active')) updateMenuStats();
+    if (document.getElementById('leaderboardPage').classList.contains('active')) renderLeaderboard();
+    if (document.getElementById('profilePage').classList.contains('active')) renderProfile();
+    if (document.getElementById('transactionPage').classList.contains('active')) {
+      if(isAdminMode && document.getElementById('adminTxnMonthFilter') && document.getElementById('adminTxnMonthFilter').value !== 'all') renderAdminTxnByMonth();
+      else renderUsersList();
+    }
+    if (document.getElementById('adminEditUserPage').classList.contains('active')) renderAdminTxnList();
+    if (document.getElementById('userTxnPage').classList.contains('active') && currentUser) showUserTxn(currentUser.mobile);
+    if (document.getElementById('monthViewPage').classList.contains('active')) renderMonthView();
+    if (document.getElementById('chatPage').classList.contains('active')) renderChat();
+  }
+
+  function loadAppData() {
+    if (!db) { 
+      document.getElementById('loadingScreen').innerHTML = '<div class="text-center p-4"><p class="text-red-400 font-bold">Firebase connection failed.</p></div>'; 
+      return; 
+    }
+    db.ref('app_banks').on('value', (snap) => { const b = snap.val(); if(b && b.length > 0) BANKS = b; else saveBanks(); });
+    db.ref('app_notice').on('value', (snap) => {
+      const n = snap.val();
+      if(n) currentNotice = n;
+      const uw = document.getElementById('userWarningText'); if(uw) uw.innerText = currentNotice;
+      const ct = document.getElementById('confirmTxnText'); if(ct) ct.innerText = currentNotice;
+      const ai = document.getElementById('adminNoticeInput'); if(ai) ai.value = currentNotice;
+    });
+    db.ref('app_suspended_users').on('value', (snap) => {
+      const data = snap.val(); suspendedUsers = data ? Object.values(data) : [];
+      if (document.getElementById('adminDashboardPage').classList.contains('active')) renderAdminDashboard();
+    });
+    db.ref('app_users').on('value', (snapshot) => {
+      const data = snapshot.val();
+      if (data) {
+        users = Object.values(data).map(u => {
+          if (!u || !u.transactions) u.transactions = []; if (!u.image) u.image = ''; return u;
+        });
+      } else { users = []; saveUsers(); }
+      const savedMobile = localStorage.getItem('atmUserMobile');
+      const savedAdmin = localStorage.getItem('atmAdmin');
+      if (savedAdmin === 'true') { renderAdminDashboard(); showPage('adminDashboardPage'); } 
+      else if (savedMobile) {
+        const user = users.find(u => u.mobile === savedMobile);
+        if (user) { currentUser = user; if(!currentUser.transactions) currentUser.transactions = []; selectedBanks = []; updateMenuStats(); showPage('menuPage'); }
+      }
+      hideLoadingScreen();
+      if (document.getElementById('adminDashboardPage').classList.contains('active')) renderAdminDashboard();
+      if (document.getElementById('menuPage').classList.contains('active')) updateMenuStats();
+      if (document.getElementById('leaderboardPage').classList.contains('active')) renderLeaderboard();
+      if (document.getElementById('profilePage').classList.contains('active')) renderProfile();
+      if (document.getElementById('transactionPage').classList.contains('active')) {
+        if(isAdminMode && document.getElementById('adminTxnMonthFilter') && document.getElementById('adminTxnMonthFilter').value !== 'all') renderAdminTxnByMonth();
+        else renderUsersList();
+      }
+      if (document.getElementById('adminEditUserPage').classList.contains('active')) renderAdminTxnList();
+    }, (error) => { console.error("Database Error:", error); hideLoadingScreen(); });
+    db.ref('app_chat').on('value', (snap) => {
+      const data = snap.val(); chatMessages = data ? Object.values(data) : []; chatMessages.sort((a,b) => a.id - b.id);
+      if (document.getElementById('chatPage').classList.contains('active')) renderChat();
+    });
+  }
+  
+  function hideLoadingScreen() {
+    const ls = document.getElementById('loadingScreen');
+    if (ls) { ls.style.opacity = '0'; setTimeout(() => ls.style.display = 'none', 500); }
+  }
+
+  function saveUsers(){ if (db) db.ref('app_users').set(users); }
+  function saveSuspendedUsers(){ if (db) db.ref('app_suspended_users').set(suspendedUsers); }
+  function saveBanks(){ if (db) db.ref('app_banks').set(BANKS); }
+  function getTotal(u){ if(!u || !u.transactions) return 0; return u.transactions.reduce((s,t)=>s+(Number(t.amount)||0),0); }
+  function showToast(msg){ const t = document.getElementById('toast'); document.getElementById('toastMsg').textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2500); }
+  function showPage(id){ document.querySelectorAll('.page').forEach(p => p.classList.remove('active')); document.getElementById(id).classList.add('active'); window.scrollTo(0, 0); }
+  function openEditModal(){ document.getElementById('editModal').classList.add('show'); }
+  function closeEditModal(){ document.getElementById('editModal').classList.remove('show'); isEditingAdminUser = false; }
+  function openAboutModal(){ document.getElementById('aboutModal').classList.add('show'); }
+  function closeAboutModal(){ document.getElementById('aboutModal').classList.remove('show'); }
+  function closeConfirmTxnModal(){ document.getElementById('confirmTxnModal').classList.remove('show'); pendingTxnData = null; }
+  function closeDeleteUserModal(){ document.getElementById('deleteUserModal').classList.remove('show'); userToDelete = null; }
+  function openAdminAccess() { document.getElementById('adminAccessModal').classList.add('show'); }
+  function closeAdminAccess() { document.getElementById('adminAccessModal').classList.remove('show'); document.getElementById('adminAccessPass').value = ''; }
+  function verifyAdminAccess() {
+    const pwd = document.getElementById('adminAccessPass').value;
+    if (pwd === "Atm@00") { closeAdminAccess(); showPage('adminLoginPage'); }
+    else { showToast(isHindi ? 'गलत पासवर्ड!' : 'Wrong password!'); }
+  }
+  function toggleSignup() {
+    const nameBox = document.getElementById('nameInputBox'); const loginBtn = document.getElementById('loginBtn'); const signupBtn = document.getElementById('signupBtn');
+    if (nameBox.classList.contains('hidden')) { nameBox.classList.remove('hidden'); loginBtn.innerText = isHindi ? 'अकाउंट बनाएं' : 'Create Account'; signupBtn.innerText = isHindi ? 'पहले से अकाउंट है? लॉगिन करें' : 'Already have an account? Login'; } 
+    else { nameBox.classList.add('hidden'); loginBtn.innerText = isHindi ? 'लॉगिन करें' : 'Login'; signupBtn.innerText = isHindi ? 'नया अकाउंट बनाएं' : 'Create New Account'; }
+  }
+  function formatTime(t) { if(!t) return ''; let [h, m] = t.split(':'); h = parseInt(h); let ampm = h >= 12 ? 'PM' : 'AM'; h = h % 12; h = h ? h : 12; return `${h}:${m} ${ampm}`; }
+  function uploadProfilePic(event) { 
+    const file = event.target.files[0]; if(!file) return; 
+    const reader = new FileReader(); 
+    reader.onload = function(e) { 
+      const img = new Image(); img.src = e.target.result; 
+      img.onload = function() { 
+        const canvas = document.createElement('canvas'); const ctx = canvas.getContext('2d'); 
+        const MAX_WIDTH = 150; const MAX_HEIGHT = 150; let width = img.width; let height = img.height; 
+        if (width > height) { if (width > MAX_WIDTH) { height *= MAX_WIDTH / width; width = MAX_WIDTH; } } 
+        else { if (height > MAX_HEIGHT) { width *= MAX_HEIGHT / height; height = MAX_HEIGHT; } } 
+        canvas.width = width; canvas.height = height; ctx.drawImage(img, 0, 0, width, height); 
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.7); 
+        currentUser.image = dataUrl; 
+        const idx = users.findIndex(u => u.mobile === currentUser.mobile); 
+        users[idx].image = currentUser.image; saveUsers(); renderProfile(); showToast(isHindi ? 'प्रोफाइल फोटो अपडेट हो गई!' : 'Profile photo updated!'); 
+      }; 
+    }; reader.readAsDataURL(file); 
+  }
+  function formatDate(d, m, y) { return `${String(d).padStart(2,'0')}/${String(MONTH_MAP[m]||1).padStart(2,'0')}/${y}`; }
+  function getGroupedTxns(txns, filterMonth = 'all') {
+    if(!txns) return []; const groups = {};
+    txns.forEach(t => {
+      if(filterMonth !== 'all' && t.month !== filterMonth) return;
+      const dateStr = formatDate(t.date, t.month, t.year);
+      if(!groups[dateStr]) groups[dateStr] = { dateStr, total: 0, items: [], sortKey: new Date(t.year, MONTH_MAP[t.month]-1, t.date), times: [] };
+      groups[dateStr].items.push(t); groups[dateStr].total += Number(t.amount);
+      if(t.startTime) groups[dateStr].times.push(t.startTime);
+      if(t.endTime) groups[dateStr].times.push(t.endTime);
+    });
+    let result = Object.values(groups).sort((a,b) => b.sortKey - a.sortKey);
+    result.forEach(grp => {
+      grp.items.sort((a,b) => b.id - a.id);
+      if(grp.times.length > 0) { grp.times.sort(); let start = formatTime(grp.times[0]); let end = formatTime(grp.times[grp.times.length-1]); grp.displayDateStr = start === end ? `${grp.dateStr} (${start})` : `${grp.dateStr} (${start} से ${end} तक)`; } 
+      else { grp.displayDateStr = grp.dateStr; }
+    });
+    return result;
+  }
+  function toggleGroup(headerElement) { headerElement.nextElementSibling.classList.toggle('open'); }
+  function populateDropdowns(){
+    const dIds = ['bulkDate', 'adminBulkDate', 'editDate']; const mIds = ['bulkMonth', 'adminBulkMonth', 'editMonth', 'monthFilterGlobal', 'adminMonthFilter', 'adminTxnMonthFilter']; const yIds = ['bulkYear', 'adminBulkYear', 'editYear'];
+    dIds.forEach(id => { const el = document.getElementById(id); if(el && el.options.length === 0) for(let i=1; i<=31; i++) el.innerHTML += `<option value="${i}">${i}</option>`; });
+    mIds.forEach(id => { const el = document.getElementById(id); if(el && el.options.length <= 1) MONTHS.forEach(m => el.innerHTML += `<option value="${m}">${m}</option>`); });
+    yIds.forEach(id => { const el = document.getElementById(id); if(el && el.options.length === 0) YEARS.forEach(y => el.innerHTML += `<option value="${y}">${y}</option>`); });
+  }
+  function doLogin(){
+    const m = document.getElementById('loginMobile').value.trim(), p = document.getElementById('loginPassword').value.trim(), n = document.getElementById('loginName').value.trim();
+    const isSignup = !document.getElementById('nameInputBox').classList.contains('hidden');
+    if(m.length < 10){ showToast(isHindi ? 'सही मोबाइल नंबर डालें' : 'Enter valid mobile number'); return; }
+    if(p.length < 4){ showToast(isHindi ? 'पासवर्ड कम से कम 4 अक्षर का हो' : 'Password must be 4+ chars'); return; }
+    if(isSignup) {
+      if(n.length < 2){ showToast(isHindi ? 'अपना नाम दर्ज करें' : 'Enter your name'); return; }
+      if(users.find(u => u.mobile === m)){ showToast(isHindi ? 'यह नंबर पहले से रजिस्टर है' : 'Number already registered'); return; }
+      const newUser = {mobile:m, password:p, name:n, image:'', transactions:[]};
+      users.push(newUser); saveUsers(); currentUser = newUser; selectedBanks = []; localStorage.setItem('atmUserMobile', m); updateMenuStats(); showPage('menuPage'); showToast((isHindi ? 'नया अकाउंट बना! स्वागत है ' : 'Account created! Welcome ') + n);
+    } else {
+      const user = users.find(u => u.mobile === m && u.password === p);
+      if(user){ currentUser = user; if(!currentUser.transactions) currentUser.transactions = []; selectedBanks = []; localStorage.setItem('atmUserMobile', m); updateMenuStats(); showPage('menuPage'); showToast((isHindi ? 'लॉगिन सफल! स्वागत है ' : 'Login success! Welcome ') + user.name); } 
+      else { showToast(isHindi ? 'गलत मोबाइल या पासवर्ड' : 'Wrong mobile or password'); }
+    }
+  }
+  function logout(){ currentUser = null; localStorage.removeItem('atmUserMobile'); localStorage.removeItem('atmAdmin'); document.getElementById('loginMobile').value = ''; document.getElementById('loginPassword').value = ''; document.getElementById('loginName').value = ''; showPage('loginPage'); }
+  function doAdminLogin() {
+    const m = document.getElementById('adminMobile').value.trim(), p = document.getElementById('adminPassword').value.trim();
+    if(m === '0000000000' && p === 'admin') { localStorage.setItem('atmAdmin', 'true'); renderAdminDashboard(); showPage('adminDashboardPage'); showToast(isHindi ? 'एडमिन लॉगिन सफल!' : 'Admin login successful!'); } 
+    else { showToast(isHindi ? 'गलत एडमिन डिटेल्स' : 'Wrong admin details'); }
+  }
+  function saveAdminNotice() {
+    const text = document.getElementById('adminNoticeInput').value.trim();
+    if(text.length < 5) { showToast(isHindi ? 'नोटिस बहुत छोटा है' : 'Notice too short'); return; }
+    if (db) db.ref('app_notice').set(text); showToast(isHindi ? 'नोटिस अपडेट हो गया!' : 'Notice updated!');
+  }
+  function renderAdminDashboard() {
+    document.getElementById('adminTotalUsers').textContent = users.length;
+    const today = new Date(); const currentDay = String(today.getDate()); const currentMonth = MONTHS[today.getMonth()]; const currentYear = String(today.getFullYear());
+    let todayTxnsAmount = 0, monthTxnsAmount = 0;
+    users.forEach(u => { if(u && u.transactions) { u.transactions.forEach(t => { if(String(t.date) === currentDay && t.month === currentMonth && t.year === currentYear) todayTxnsAmount += Number(t.amount) || 0; if(t.month === currentMonth && t.year === currentYear) monthTxnsAmount += Number(t.amount) || 0; }); } });
+    document.getElementById('adminTotalTxns').textContent = '₹' + todayTxnsAmount.toLocaleString('hi-IN');
+    document.getElementById('adminMonthTxns').textContent = '₹' + monthTxnsAmount.toLocaleString('hi-IN');
+    const list = document.getElementById('adminUserList'); list.innerHTML = '';
+    [...users].sort((a,b) => getTotal(b) - getTotal(a)).forEach(u => {
+      list.innerHTML += `<div class="glass-light rounded-xl p-3 flex items-center justify-between text-sm border border-white/5 hover:bg-white/5"><div onclick="adminEditUser('${u.mobile}')" class="flex-1 cursor-pointer"><p class="font-bold text-white">${u.name}</p><p class="text-xs text-slate-400">${u.mobile} | ${isHindi ? 'पास' : 'Pass'}: ${u.password}</p></div><div class="flex items-center gap-3"><div class="text-right"><p class="font-bold text-amber-400">₹${getTotal(u).toLocaleString('hi-IN')}</p><p class="text-xs text-slate-400">${u.transactions ? u.transactions.length : 0} ${isHindi ? 'ट्रांजैक्शन' : 'txns'}</p></div><button onclick="adminDeleteUser('${u.mobile}')" class="bg-red-500/20 text-red-400 p-2 rounded-lg">🗑️</button></div></div>`;
+    });
+    const sList = document.getElementById('adminSuspendedUserList');
+    if(suspendedUsers.length === 0) { sList.innerHTML = `<p class="text-center text-slate-500 py-4 text-sm">${isHindi ? 'कोई हटाया गया यूजर नहीं है।' : 'No suspended users.'}</p>`; } 
+    else {
+      sList.innerHTML = '';
+      suspendedUsers.forEach(u => {
+        sList.innerHTML += `<div class="glass-light rounded-xl p-3 flex items-center justify-between text-sm border border-red-500/20 opacity-80"><div class="flex-1"><p class="font-bold text-white">${u.name}</p><p class="text-xs text-slate-400">${u.mobile} | ₹${getTotal(u).toLocaleString('hi-IN')}</p></div><div class="flex items-center gap-2"><button onclick="adminRestoreUser('${u.mobile}')" class="bg-green-500/20 text-green-400 px-3 py-2 rounded-lg text-xs font-bold">${isHindi ? 'रीस्टोर' : 'Restore'}</button><button onclick="adminPermanentlyDelete('${u.mobile}')" class="bg-red-500/20 text-red-400 p-2 rounded-lg">🗑️</button></div></div>`;
+      });
+    }
+  }
+  function adminDeleteUser(mobile) { userToDelete = mobile; const u = users.find(x => x.mobile === mobile); if(u) document.getElementById('deleteUserName').innerText = u.name; document.getElementById('deleteUserModal').classList.add('show'); }
+  function confirmDeleteUser() { if(!userToDelete) return; const idx = users.findIndex(u => u.mobile === userToDelete); if(idx > -1) { suspendedUsers.push(users[idx]); users.splice(idx, 1); saveUsers(); saveSuspendedUsers(); renderAdminDashboard(); showToast(isHindi ? 'यूजर सस्पेंड कर दिया गया है।' : 'User suspended.'); } closeDeleteUserModal(); }
+  function adminRestoreUser(mobile) { const idx = suspendedUsers.findIndex(u => u.mobile === mobile); if(idx > -1) { users.push(suspendedUsers[idx]); suspendedUsers.splice(idx, 1); saveUsers(); saveSuspendedUsers(); renderAdminDashboard(); showToast(isHindi ? 'यूजर रीस्टोर हो गया!' : 'User restored!'); } }
+  function adminPermanentlyDelete(mobile) { if(!confirm(isHindi ? 'पूरी तरह डिलीट करें?' : 'Permanently delete?')) return; const idx = suspendedUsers.findIndex(u => u.mobile === mobile); if(idx > -1) { suspendedUsers.splice(idx, 1); saveSuspendedUsers(); renderAdminDashboard(); showToast(isHindi ? 'यूजर डिलीट हो गया।' : 'User deleted.'); } }
+  function renderAdminBanks() { const list = document.getElementById('adminBankListContainer'); list.innerHTML = ''; BANKS.forEach((bank, index) => { list.innerHTML += `<div class="glass-light rounded-xl p-3 flex items-center gap-2 border border-white/5"><input type="text" id="bank_edit_${index}" value="${bank}" class="flex-1 px-3 py-2 text-sm"><button onclick="adminSaveBank(${index})" class="btn-primary px-3 py-2 rounded-xl text-sm">${isHindi ? 'सेव' : 'Save'}</button><button onclick="adminDeleteBank(${index})" class="bg-red-500/20 text-red-400 px-3 py-2 rounded-xl text-sm">${isHindi ? 'डिलीट' : 'Delete'}</button></div>`; }); }
+  function adminSaveBank(index) { const newName = document.getElementById(`bank_edit_${index}`).value.trim(); if(newName.length < 2) { showToast(isHindi ? 'सही नाम दर्ज करें' : 'Enter valid name'); return; } const oldName = BANKS[index]; BANKS[index] = newName; users.forEach(u => { if(u.transactions){ u.transactions.forEach(t => { if(t.bank === oldName) t.bank = newName; }); } }); saveBanks(); saveUsers(); showToast(isHindi ? 'बैंक नाम अपडेट हुआ' : 'Bank name updated'); }
+  function adminDeleteBank(index) { if(!confirm(isHindi ? 'क्या यह बैंक हटाना है?' : 'Delete this bank?')) return; BANKS.splice(index, 1); saveBanks(); renderAdminBanks(); showToast(isHindi ? 'बैंक हटाया गया' : 'Bank deleted'); }
+  function adminAddBank() { const newName = document.getElementById('newBankInput').value.trim(); if(newName.length < 2) { showToast(isHindi ? 'सही नाम दर्ज करें' : 'Enter valid name'); return; } BANKS.push(newName); saveBanks(); document.getElementById('newBankInput').value = ''; renderAdminBanks(); showToast(isHindi ? 'नया बैंक जोड़ा गया' : 'Bank added'); }
+  function adminEditUser(mobile) { adminEditingUserMobile = mobile; const u = users.find(x => x.mobile === mobile); if(!u) return; if(!u.transactions) u.transactions = []; document.getElementById('adminEditName').value = u.name; document.getElementById('adminEditPass').value = u.password; document.getElementById('adminMonthFilter').value = 'all'; adminSelectedBanks = []; renderAdminBankList(); renderAdminDynamicInputs(); renderAdminTxnList(); showPage('adminEditUserPage'); }
+  function adminUpdateUserDetails() { const u = users.find(x => x.mobile === adminEditingUserMobile); if(!u) return; u.name = document.getElementById('adminEditName').value; u.password = document.getElementById('adminEditPass').value; saveUsers(); showToast(isHindi ? 'यूजर डिटेल्स अपडेट हुई!' : 'User details updated!'); }
+  function renderAdminBankList(){ const el = document.getElementById('adminBankList'); el.innerHTML = ''; BANKS.forEach(bank => { const isSel = adminSelectedBanks.includes(bank); el.innerHTML += `<div class="bank-chip glass-light p-3 text-center text-sm font-medium border ${isSel?'selected':'text-slate-300 border-white/10'}" onclick="adminToggleBank('${bank}')">${bank}</div>`; }); }
+  function adminToggleBank(bank){ const i = adminSelectedBanks.indexOf(bank); if(i > -1) adminSelectedBanks.splice(i, 1); else adminSelectedBanks.push(bank); renderAdminBankList(); renderAdminDynamicInputs(); }
+  function renderAdminDynamicInputs(){ const sec = document.getElementById('adminBulkInput'); const list = document.getElementById('adminDynamicAmount'); if(adminSelectedBanks.length === 0){ sec.classList.add('hidden'); return; } sec.classList.remove('hidden'); list.innerHTML = ''; adminSelectedBanks.forEach(b => { list.innerHTML += `<div class="flex items-center gap-2"><label class="flex-1 text-sm text-white">${b}</label><input type="number" id="admin_amt_${b.replace(/\s/g,'')}" placeholder="₹ ${isHindi ? 'ट्रांजैक्शन' : 'Transaction'}" class="w-40 px-3 py-2 text-sm"></div>`; }); }
+  function adminAddTxn() { const u = users.find(x => x.mobile === adminEditingUserMobile); if(!u) return; if(!u.transactions) u.transactions = []; const date = document.getElementById('adminBulkDate').value, month = document.getElementById('adminBulkMonth').value, year = document.getElementById('adminBulkYear').value, sTime = document.getElementById('adminBulkStartTime').value, eTime = document.getElementById('adminBulkEndTime').value; let count = 0; adminSelectedBanks.forEach(b => { const amt = Number(document.getElementById(`admin_amt_${b.replace(/\s/g,'')}`).value); if(amt > 0){ u.transactions.push({id: Date.now() + Math.floor(Math.random() * 1000), bank:b, amount:amt, date, startTime:sTime, endTime:eTime, month, year}); count++; } }); if(count === 0){ showToast(isHindi ? 'ट्रांजैक्शन डालें' : 'Enter transaction'); return; } saveUsers(); showToast(count + (isHindi ? ' ट्रांजैक्शन जोड़े गए!' : ' transactions added!')); adminSelectedBanks = []; renderAdminBankList(); renderAdminDynamicInputs(); renderAdminTxnList(); renderAdminDashboard(); }
+  function renderAdminTxnList(){ const u = users.find(x => x.mobile === adminEditingUserMobile); if(!u) return; if(!u.transactions) u.transactions = []; const filterMonth = document.getElementById('adminMonthFilter').value; let filteredTxns = []; if(filterMonth === 'all') { filteredTxns = u.transactions; document.getElementById('adminMonthSummaryLabel').innerText = isHindi ? 'सभी महीनों की राशि' : 'All Months Amount'; } else { filteredTxns = u.transactions.filter(t => t.month === filterMonth); document.getElementById('adminMonthSummaryLabel').innerText = filterMonth + (isHindi ? ' की राशि' : ' Amount'); } document.getElementById('adminMonthSummaryAmount').textContent = '₹' + filteredTxns.reduce((s,t)=>s+Number(t.amount),0).toLocaleString('hi-IN'); document.getElementById('adminMonthSummaryCount').textContent = filteredTxns.length; const list = document.getElementById('adminTxnList'); list.innerHTML = ''; if(filteredTxns.length === 0){ list.innerHTML = `<p class="text-center text-slate-500 py-4 text-sm">${isHindi ? 'कोई ट्रांजैक्शन नहीं' : 'No transactions'}</p>`; return; } getGroupedTxns(filteredTxns).forEach(grp => { let items = ''; grp.items.forEach(t => { items += `<div class="flex justify-between text-sm py-2"><span class="text-slate-300">${t.bank} <span class="text-xs text-slate-500">(${formatTime(t.startTime)} - ${formatTime(t.endTime)})</span></span><div class="flex gap-2"><span class="text-white font-semibold">₹${t.amount}</span><button onclick="adminEditTxn('${u.mobile}', ${t.id})" class="text-blue-400">✏️</button><button onclick="adminRemoveTxn('${u.mobile}', ${t.id})" class="text-red-400">🗑️</button></div></div>`; }); list.innerHTML += `<div class="glass-light rounded-xl overflow-hidden border border-white/5"><div onclick="toggleGroup(this)" class="group-header p-3 flex justify-between text-sm"><span class="text-white">📅 ${grp.displayDateStr}</span><span class="text-amber-400">₹${grp.total}</span></div><div class="group-body px-3 pb-0">${items}</div></div>`; }); }
+  function adminEditTxn(mobile, id) { const u = users.find(x => x.mobile === mobile); if(!u) return; const t = u.transactions.find(x => x.id === id); if(!t) return; isEditingAdminUser = true; adminEditingTxnId = id; document.getElementById('modalTitle').innerText = isHindi ? "एडमिन: ट्रांजैक्शन एडिट करें" : "Admin: Edit Transaction"; document.getElementById('editBankName').textContent = t.bank; document.getElementById('editAmount').value = t.amount; document.getElementById('editDate').value = t.date; document.getElementById('editMonth').value = t.month; document.getElementById('editYear').value = t.year; document.getElementById('editStartTime').value = t.startTime || ''; document.getElementById('editEndTime').value = t.endTime || ''; openEditModal(); }
+  function adminRemoveTxn(mobile, id) { if(!confirm(isHindi ? 'ट्रांजैक्शन हटाएं?' : 'Remove transaction?')) return; const u = users.find(x => x.mobile === mobile); if(!u) return; u.transactions = u.transactions.filter(t => t.id !== id); saveUsers(); showToast(isHindi ? 'ट्रांजैक्शन हटाया गया' : 'Transaction removed'); renderAdminTxnList(); renderAdminDashboard(); }
+  function updateMenuStats(){ if(!currentUser) return; if(!currentUser.transactions) currentUser.transactions = []; document.getElementById('myTotalAmt').textContent = '₹' + getTotal(currentUser).toLocaleString('hi-IN'); const rank = [...users].sort((a,b) => getTotal(b) - getTotal(a)).findIndex(u => u.mobile === currentUser.mobile) + 1; document.getElementById('myRank').textContent = '#' + rank; }
+  function renderLeaderboard(){ const list = document.getElementById('leaderboardList'); list.innerHTML = ''; [...users].sort((a,b) => getTotal(b) - getTotal(a)).forEach((u,i) => { const isMe = currentUser && u.mobile === currentUser.mobile; list.innerHTML += `<div class="${i<3?'rank-'+(i+1):'glass-light'} rounded-2xl p-4 flex items-center gap-4"><div class="w-12 h-12 rounded-xl flex items-center justify-center font-bold text-xl ${i<3?'bg-white/20':'bg-amber-500/20 text-amber-400'}">${i===0?'🏆':i===1?'🥈':i===2?'🥉':i+1}</div><div class="flex-1"><p class="font-bold text-lg">${u.name}${isMe?(isHindi?' (आप)':' (You)'):''}</p><p class="text-xs opacity-80">${u.transactions ? u.transactions.length : 0} ${isHindi ? 'ट्रांजैक्शन' : 'txns'}</p></div><p class="text-xl font-bold">₹${getTotal(u).toLocaleString('hi-IN')}</p></div>`; }); }
+  function viewAllTxnsAdmin() { isAdminMode = true; document.getElementById('adminTxnMonthFilterDiv').classList.remove('hidden'); document.getElementById('adminTxnMonthFilter').value = 'all'; renderUsersList(); showPage('transactionPage'); }
+  function backFromTxnList() { document.getElementById('adminTxnMonthFilterDiv').classList.add('hidden'); if(isAdminMode) { isAdminMode = false; renderAdminDashboard(); showPage('adminDashboardPage'); } else { updateMenuStats(); showPage('menuPage'); } }
+  function backFromUserTxn() { renderUsersList(); showPage('transactionPage'); }
+  function renderUsersList(){ const list = document.getElementById('usersList'); list.innerHTML = ''; const sortedUsers = [...users].sort((a,b) => { const lastA = a.transactions && a.transactions.length > 0 ? Math.max(...a.transactions.map(t=>t.id||0)) : 0; const lastB = b.transactions && b.transactions.length > 0 ? Math.max(...b.transactions.map(t=>t.id||0)) : 0; return lastB - lastA; }); sortedUsers.forEach(u => { const isMe = currentUser && u.mobile === currentUser.mobile; list.innerHTML += `<div onclick="showUserTxn('${u.mobile}')" class="glass-light rounded-2xl p-4 flex items-center gap-4 border-2 border-transparent cursor-pointer"><div class="w-12 h-12 rounded-xl bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center font-bold text-xl text-white overflow-hidden">${u.image?'<img src="'+u.image+'" class="w-full h-full object-cover rounded-xl">':u.name.charAt(0).toUpperCase()}</div><div class="flex-1"><p class="font-bold text-lg">${u.name}${isMe?(isHindi?' (आप)':' (You)'):''}</p><p class="text-xs text-slate-400">${u.mobile}</p></div><div class="text-right"><p class="font-bold text-pink-400">₹${getTotal(u).toLocaleString('hi-IN')}</p><p class="text-xs text-slate-400">${u.transactions ? u.transactions.length : 0} ${isHindi ? 'ट्रांजैक्शन' : 'txns'}</p></div></div>`; }); }
+  function renderAdminTxnByMonth() { const month = document.getElementById('adminTxnMonthFilter').value; const list = document.getElementById('usersList'); list.innerHTML = ''; if (month === 'all') { renderUsersList(); return; } let allTxns = []; users.forEach(u => { if (u.transactions) { u.transactions.forEach(t => { if (t.month === month) { allTxns.push({ ...t, userName: u.name, userMobile: u.mobile, userImage: u.image }); } }); } }); allTxns.sort((a, b) => { const dateA = new Date(a.year, MONTH_MAP[a.month]-1, a.date); const dateB = new Date(b.year, MONTH_MAP[b.month]-1, b.date); return dateB - dateA; }); if (allTxns.length === 0) { list.innerHTML = `<p class="text-center text-slate-500 py-4">${isHindi ? 'इस महीने का कोई ट्रांजैक्शन नहीं है।' : 'No transactions for this month.'}</p>`; return; } allTxns.forEach(t => { const avatarHtml = t.userImage ? `<img src="${t.userImage}" class="w-12 h-12 rounded-xl object-cover">` : `<div class="w-12 h-12 rounded-xl bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center font-bold text-xl text-white">${t.userName.charAt(0).toUpperCase()}</div>`; list.innerHTML += `<div class="glass-light rounded-2xl p-4 flex items-center gap-4 border-2 border-transparent"><div class="overflow-hidden">${avatarHtml}</div><div class="flex-1"><p class="font-bold text-lg">${t.userName}</p><p class="text-xs text-slate-400">${t.bank} | ${formatDate(t.date, t.month, t.year)}</p><p class="text-xs text-slate-500">${isHindi ? 'समय' : 'Time'}: ${formatTime(t.startTime)} - ${formatTime(t.endTime)}</p></div><div class="text-right"><p class="font-bold text-amber-400 text-lg">₹${t.amount.toLocaleString('hi-IN')}</p></div></div>`; }); }
+  function showUserTxn(mobile){ const u = users.find(x => x.mobile === mobile); if(!u) return; if(!u.transactions) u.transactions = []; document.getElementById('userTxnName').textContent = u.name; document.getElementById('userTxnMobile').textContent = u.mobile; const av = document.getElementById('userTxnAvatar'); av.innerHTML = u.image ? '<img src="'+u.image+'" class="w-full h-full object-cover">' : u.name.charAt(0).toUpperCase(); document.getElementById('userTxnTotal').textContent = '₹' + getTotal(u).toLocaleString('hi-IN'); document.getElementById('userTxnCount').textContent = u.transactions.length; const list = document.getElementById('userTxnList'); list.innerHTML = ''; getGroupedTxns(u.transactions).forEach(grp => { let items = ''; grp.items.forEach(t => items += `<div class="flex justify-between text-sm py-2"><span class="text-slate-300">${t.bank} <span class="text-xs text-slate-500">(${formatTime(t.startTime)})</span></span><span class="text-white font-semibold">₹${t.amount}</span></div>`); list.innerHTML += `<div class="glass-light rounded-xl overflow-hidden border border-white/5"><div onclick="toggleGroup(this)" class="group-header p-3 flex justify-between text-sm"><span class="text-white">📅 ${grp.displayDateStr}</span><span class="text-amber-400">₹${grp.total}</span></div><div class="group-body px-3 pb-0">${items}</div></div>`; }); showPage('userTxnPage'); }
+  function renderProfile(){ if(!currentUser) return; if(!currentUser.transactions) currentUser.transactions = []; document.getElementById('profileName').textContent = currentUser.name; document.getElementById('profileMobile').textContent = currentUser.mobile; const img = document.getElementById('profileAvatarImg'), txt = document.getElementById('profileAvatarText'); if(currentUser.image){ img.src = currentUser.image; img.classList.remove('hidden'); txt.classList.add('hidden'); } else { img.classList.add('hidden'); txt.classList.remove('hidden'); txt.textContent = currentUser.name.charAt(0).toUpperCase(); } document.getElementById('profileTotal').textContent = '₹' + getTotal(currentUser).toLocaleString('hi-IN'); document.getElementById('profileCount').textContent = currentUser.transactions.length; renderBankList(); renderDynamicInputs(); renderMyTxnList(); }
+  function renderBankList(){ const el = document.getElementById('bankList'); el.innerHTML = ''; BANKS.forEach(b => { const isSel = selectedBanks.includes(b); el.innerHTML += `<div class="bank-chip glass-light p-3 text-center text-sm font-medium border ${isSel?'selected':'text-slate-300 border-white/10'}" onclick="toggleBank('${b}')">${b}</div>`; }); }
+  function toggleBank(b){ const i = selectedBanks.indexOf(b); if(i > -1) selectedBanks.splice(i, 1); else selectedBanks.push(b); renderBankList(); renderDynamicInputs(); }
+  function renderDynamicInputs(){ const sec = document.getElementById('bulkInputSection'), list = document.getElementById('dynamicAmountList'); if(selectedBanks.length === 0){ sec.classList.add('hidden'); return; } sec.classList.remove('hidden'); list.innerHTML = ''; selectedBanks.forEach(b => list.innerHTML += `<div class="flex items-center gap-2"><label class="flex-1 text-sm text-white">${b}</label><input type="number" id="amt_${b.replace(/\s/g,'')}" placeholder="₹ ${isHindi ? 'ट्रांजैक्शन' : 'Transaction'}" class="w-40 px-3 py-2 text-sm"></div>`); }
+  function submitBulkTransactions(){ if(selectedBanks.length === 0) return; const d = document.getElementById('bulkDate').value, m = document.getElementById('bulkMonth').value, y = document.getElementById('bulkYear').value, st = document.getElementById('bulkStartTime').value, et = document.getElementById('bulkEndTime').value; let txnsToAdd = []; selectedBanks.forEach(b => { const amt = Number(document.getElementById(`amt_${b.replace(/\s/g,'')}`).value); if(amt > 0){ txnsToAdd.push({id: Date.now() + Math.floor(Math.random() * 1000), bank:b, amount:amt, date:d, startTime:st, endTime:et, month:m, year:y}); } }); if(txnsToAdd.length === 0) return; pendingTxnData = txnsToAdd; document.getElementById('confirmTxnModal').classList.add('show'); }
+  function confirmSubmitBulkTxns() { if(!pendingTxnData || !currentUser) return; pendingTxnData.forEach(t => currentUser.transactions.push(t)); const idx = users.findIndex(u => u.mobile === currentUser.mobile); users[idx] = currentUser; saveUsers(); showToast(pendingTxnData.length + (isHindi ? ' ट्रांजैक्शन जोड़े गए!' : ' transactions added!')); pendingTxnData = null; selectedBanks = []; closeConfirmTxnModal(); renderProfile(); updateMenuStats(); }
+  function editTxn(id){ const t = currentUser.transactions.find(x => x.id === id); if(!t) return; isEditingAdminUser = false; editingTxnId = id; document.getElementById('modalTitle').innerText = isHindi ? "ट्रांजैक्शन एडिट करें" : "Edit Transaction"; document.getElementById('editBankName').textContent = t.bank; document.getElementById('editAmount').value = t.amount; document.getElementById('editDate').value = t.date; document.getElementById('editMonth').value = t.month; document.getElementById('editYear').value = t.year; document.getElementById('editStartTime').value = t.startTime || ''; document.getElementById('editEndTime').value = t.endTime || ''; openEditModal(); }
+  function saveEditedTxn(){ const amt = Number(document.getElementById('editAmount').value); if(amt <= 0) return; const data = {amount: amt, date: document.getElementById('editDate').value, month: document.getElementById('editMonth').value, year: document.getElementById('editYear').value, startTime: document.getElementById('editStartTime').value, endTime: document.getElementById('editEndTime').value}; if(isEditingAdminUser){ const u = users.find(x => x.mobile === adminEditingUserMobile); const t = u.transactions.find(x => x.id === adminEditingTxnId); Object.assign(t, data); } else { const t = currentUser.transactions.find(x => x.id === editingTxnId); Object.assign(t, data); const idx = users.findIndex(u => u.mobile === currentUser.mobile); users[idx] = currentUser; } saveUsers(); showToast(isHindi ? 'ट्रांजैक्शन अपडेट हो गया' : 'Transaction updated'); closeEditModal(); if(isEditingAdminUser) renderAdminTxnList(); else { renderMyTxnList(); renderMonthView(); updateMenuStats(); } renderAdminDashboard(); }
+  function removeTxn(id){ if(!confirm(isHindi ? 'ट्रांजैक्शन हटाएं?' : 'Remove transaction?')) return; currentUser.transactions = currentUser.transactions.filter(t => t.id !== id); const idx = users.findIndex(u => u.mobile === currentUser.mobile); users[idx] = currentUser; saveUsers(); showToast(isHindi ? 'ट्रांजैक्शन हटाया गया' : 'Transaction removed'); renderMyTxnList(); renderMonthView(); updateMenuStats(); renderAdminDashboard(); }
+  function renderMyTxnList(){ const list = document.getElementById('myTxnList'); list.innerHTML = ''; if(currentUser.transactions.length === 0){ list.innerHTML = `<p class="text-center text-slate-500 py-4 text-sm">${isHindi ? 'अभी कोई ट्रांजैक्शन नहीं' : 'No transactions yet'}</p>`; return; } getGroupedTxns(currentUser.transactions).forEach(grp => { let items = ''; grp.items.forEach(t => items += `<div class="flex justify-between text-sm py-2"><span class="text-slate-300">${t.bank} <span class="text-xs text-slate-500">(${formatTime(t.startTime)} - ${formatTime(t.endTime)})</span></span><div class="flex gap-2"><span class="text-white font-semibold">₹${t.amount}</span><button onclick="editTxn(${t.id})" class="text-blue-400">✏️</button><button onclick="removeTxn(${t.id})" class="text-red-400">🗑️</button></div></div>`); list.innerHTML += `<div class="glass-light rounded-xl overflow-hidden border border-white/5"><div onclick="toggleGroup(this)" class="group-header p-3 flex justify-between text-sm"><span class="text-white">📅 ${grp.displayDateStr}</span><span class="text-amber-400">₹${grp.total}</span></div><div class="group-body px-3 pb-0">${items}</div></div>`; }); }
+  function renderMonthView(){ const list = document.getElementById('monthTxnList'); list.innerHTML = ''; const fm = document.getElementById('monthFilterGlobal').value; let ft = fm === 'all' ? currentUser.transactions : currentUser.transactions.filter(t => t.month === fm); document.getElementById('monthSummaryLabel').innerText = fm === 'all' ? (isHindi ? 'सभी महीनों की कुल राशि' : 'All Months Amount') : fm + (isHindi ? ' की कुल राशि' : ' Amount'); document.getElementById('monthSummaryAmount').textContent = '₹' + ft.reduce((s,t) => s + Number(t.amount), 0).toLocaleString('hi-IN'); document.getElementById('monthSummaryCount').textContent = ft.length; const grp = getGroupedTxns(currentUser.transactions, fm); if(grp.length === 0){ list.innerHTML = `<p class="text-center text-slate-500 py-4 text-sm">${isHindi ? 'कोई ट्रांजैक्शन नहीं' : 'No transactions'}</p>`; return; } grp.forEach(g => { let items = ''; g.items.forEach(t => items += `<div class="flex justify-between text-sm py-2"><span class="text-slate-300">${t.bank} <span class="text-xs text-slate-500">(${formatTime(t.startTime)} - ${formatTime(t.endTime)})</span></span><div class="flex gap-2"><span class="text-white font-semibold">₹${t.amount}</span><button onclick="editTxn(${t.id})" class="text-blue-400">✏️</button><button onclick="removeTxn(${t.id})" class="text-red-400">🗑️</button></div></div>`); list.innerHTML += `<div class="glass-light rounded-xl overflow-hidden border border-white/5"><div onclick="toggleGroup(this)" class="group-header p-3 flex justify-between text-sm"><span class="text-white">📅 ${g.displayDateStr}</span><span class="text-amber-400">₹${g.total}</span></div><div class="group-body px-3 pb-0">${items}</div></div>`; }); }
+  function populateEmojis() { const picker = document.getElementById('emojiPicker'); if(picker.innerHTML === '') { EMOJIS.forEach(em => { picker.innerHTML += `<span onclick="addEmoji('${em}')" class="text-2xl cursor-pointer hover:bg-white/10 p-1 rounded">${em}</span>`; }); } }
+  function toggleEmojiPicker() { document.getElementById('emojiPicker').classList.toggle('hidden'); }
+  function addEmoji(em) { document.getElementById('chatInput').value += em; document.getElementById('chatInput').focus(); }
+  function renderChat() { const box = document.getElementById('chatBox'); if (!box) return; box.innerHTML = ''; chatMessages.forEach(m => { const isMe = currentUser && m.mobile === currentUser.mobile; const alignClass = isMe ? 'items-end' : 'items-start'; const bubbleClass = isMe ? 'chat-bubble-me' : 'chat-bubble-other'; let avatarHtml = m.image ? `<img src="${m.image}" class="w-7 h-7 rounded-full object-cover">` : `<div class="w-7 h-7 rounded-full bg-purple-500 flex items-center justify-center text-xs font-bold">${m.name.charAt(0).toUpperCase()}</div>`; let msgContent = m.isImage && m.imageUrl ? `<img src="${m.imageUrl}" class="chat-img cursor-pointer" onclick="window.open('${m.imageUrl}', '_blank')">` : m.text; const html = `<div class="flex flex-col ${alignClass}"><div class="flex items-center gap-2 mb-1">${!isMe ? avatarHtml : ''}<span class="text-xs text-slate-400 font-semibold">${isMe ? (isHindi ? 'आप' : 'You') : m.name}</span><span class="text-xs text-slate-500">${m.time}</span>${isMe ? avatarHtml : ''}</div><div class="${bubbleClass}">${msgContent}</div></div>`; box.innerHTML += html; }); box.scrollTop = box.scrollHeight; }
+  function sendChatMessage() { const input = document.getElementById('chatInput'); const text = input.value.trim(); if (!text || !currentUser) return; const now = new Date(); const timeStr = now.toLocaleTimeString('hi-IN', { hour: '2-digit', minute: '2-digit' }); const msg = { id: Date.now(), mobile: currentUser.mobile, name: currentUser.name, image: currentUser.image || '', text: text, time: timeStr, isImage: false }; db.ref('app_chat/' + msg.id).set(msg); input.value = ''; document.getElementById('emojiPicker').classList.add('hidden'); }
+
+  // Initialize App with DOMContentLoaded
+  document.addEventListener('DOMContentLoaded', function() {
+    populateDropdowns();
+    populateEmojis();
+    loadAppData();
+    // Force hide loading screen after 4 seconds as a fallback
+    setTimeout(() => { hideLoadingScreen(); }, 4000);
+    document.getElementById('loginPassword').addEventListener('keypress', e => { if(e.key === 'Enter') doLogin(); });
+    document.getElementById('chatInput').addEventListener('keypress', e => { if(e.key === 'Enter') sendChatMessage(); });
+  });
+</script>
+</body>
+</html>
